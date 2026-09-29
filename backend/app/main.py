@@ -1,7 +1,9 @@
 from fastapi import FastAPI
-import yfinance as yf
+from app.services.stock_service import StockService
 
 app = FastAPI()
+
+stock_service = StockService()
 
 
 @app.get("/")
@@ -20,14 +22,4 @@ def health():
 
 @app.get("/stocks/{ticker}")
 def get_stock(ticker: str):
-
-    stock = yf.Ticker(ticker)
-
-    info = stock.info
-
-    return {
-        "ticker": ticker.upper(),
-        "company_name": info.get("longName"),
-        "current_price": info.get("currentPrice"),
-        "sector": info.get("sector")
-    }
+    return stock_service.get_stock(ticker)
