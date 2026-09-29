@@ -1,3 +1,4 @@
+from app.models.stock import Stock
 import yfinance as yf
 
 
@@ -9,9 +10,9 @@ class YahooFinanceProvider:
 
         info = stock.info
 
-        return {
-            "ticker": ticker.upper(),
-            "company_name": info.get("longName"),
-            "current_price": info.get("currentPrice"),
-            "sector": info.get("sector")
-        }
+        return Stock(
+            ticker=ticker.upper(),
+            company_name=info.get("longName"),
+            current_price=info.get("currentPrice"),
+            sector=info.get("sector")
+        )
