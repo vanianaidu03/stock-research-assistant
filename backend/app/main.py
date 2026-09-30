@@ -1,26 +1,32 @@
+# backend/app/main.py
+
 from fastapi import FastAPI
-from app.models.stock import Stock
 from app.services.stock_service import StockService
+from app.models.financials import Financials
+from app.models.research import Research
 
 app = FastAPI()
 
 stock_service = StockService()
 
 
-@app.get("/")
-def home():
-    return {
-        "message": "Stock Research Assistant API Running"
-    }
-
-
-@app.get("/health")
-def health():
-    return {
-        "status": "healthy"
-    }
-
-
-@app.get("/stocks/{ticker}", response_model=Stock)
+@app.get("/stocks/{ticker}")
 def get_stock(ticker: str):
     return stock_service.get_stock(ticker)
+
+@app.get(
+    "/stocks/{ticker}/financials",
+    response_model=Financials
+)
+def get_financials(ticker: str):
+    return stock_service.get_financials(ticker)
+
+@app.get(
+    "/stocks/{ticker}/research",
+    response_model=Research
+)
+def get_research(ticker: str):
+    return stock_service.get_research(ticker)
+@app.get("/stocks/{ticker}/news")
+def get_news(ticker: str):
+    return stock_service.get_news(ticker)
