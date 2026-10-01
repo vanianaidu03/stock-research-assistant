@@ -1,11 +1,13 @@
 from app.providers.yahoo_finance import YahooFinanceProvider
 from app.models.research import Research
+from app.services.sentiment_service import SentimentService
 
 
 class StockService:
 
     def __init__(self):
         self.provider = YahooFinanceProvider()
+        self.sentiment_service = SentimentService()
 
     def get_stock(self, ticker: str):
         return self.provider.get_stock_info(ticker)
@@ -16,6 +18,7 @@ class StockService:
     def get_research(self, ticker: str):
 
         stock = self.provider.get_stock_info(ticker)
+
         financials = self.provider.get_financials(ticker)
 
         return Research(
@@ -29,4 +32,15 @@ class StockService:
         )
 
     def get_news(self, ticker: str):
-        return self.provider.get_news(ticker)
+
+        news = self.provider.get_news(ticker)
+
+        for article in news:
+
+            title = article.get("title", "")
+
+            article["sentiment"] = (
+                self.sentiment_service.analyze(title)
+            )
+
+        return news
