@@ -1,13 +1,12 @@
 from app.providers.yahoo_finance import YahooFinanceProvider
 from app.models.research import Research
-from app.services.sentiment_service import SentimentService
+from app.models.summary import Summary
 
 
 class StockService:
 
     def __init__(self):
         self.provider = YahooFinanceProvider()
-        self.sentiment_service = SentimentService()
 
     def get_stock(self, ticker: str):
         return self.provider.get_stock_info(ticker)
@@ -32,15 +31,23 @@ class StockService:
         )
 
     def get_news(self, ticker: str):
+        return self.provider.get_news(ticker)
 
-        news = self.provider.get_news(ticker)
+    def get_summary(self, ticker: str):
 
-        for article in news:
+        stock = self.provider.get_stock_info(ticker)
 
-            title = article.get("title", "")
+        financials = self.provider.get_financials(ticker)
 
-            article["sentiment"] = (
-                self.sentiment_service.analyze(title)
-            )
+        summary_text = (
+            f"{stock.company_name} operates in the "
+            f"{stock.sector} sector. "
+            f"The company has a market capitalization of "
+            f"{stock.market_cap}. "
+            f"Latest revenue reported is "
+            f"{financials.revenue}."
+        )
 
-        return news
+        return Summary(
+            summary=summary_text
+        )

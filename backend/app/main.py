@@ -4,6 +4,7 @@ from fastapi import FastAPI
 from app.services.stock_service import StockService
 from app.models.financials import Financials
 from app.models.research import Research
+from app.models.summary import Summary
 
 app = FastAPI()
 
@@ -30,3 +31,10 @@ def get_research(ticker: str):
 @app.get("/stocks/{ticker}/news")
 def get_news(ticker: str):
     return stock_service.get_news(ticker)
+
+@app.get(
+    "/stocks/{ticker}/summary",
+    response_model=Summary
+)
+def get_summary(ticker: str):
+    return stock_service.get_summary(ticker)
