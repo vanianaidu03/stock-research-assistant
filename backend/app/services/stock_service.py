@@ -1,6 +1,7 @@
 from app.providers.yahoo_finance import YahooFinanceProvider
 from app.models.research import Research
 from app.models.summary import Summary
+from app.models.comparison import Comparison
 
 
 class StockService:
@@ -50,4 +51,19 @@ class StockService:
 
         return Summary(
             summary=summary_text
+        )
+
+    def compare_stocks(
+        self,
+        ticker1: str,
+        ticker2: str
+    ):
+
+        stock1 = self.provider.get_stock_info(ticker1)
+
+        stock2 = self.provider.get_stock_info(ticker2)
+
+        return Comparison(
+            stock_1=stock1.model_dump(),
+            stock_2=stock2.model_dump()
         )

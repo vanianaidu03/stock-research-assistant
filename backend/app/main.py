@@ -5,6 +5,7 @@ from app.services.stock_service import StockService
 from app.models.financials import Financials
 from app.models.research import Research
 from app.models.summary import Summary
+from app.models.comparison import Comparison
 
 app = FastAPI()
 
@@ -38,3 +39,16 @@ def get_news(ticker: str):
 )
 def get_summary(ticker: str):
     return stock_service.get_summary(ticker)
+@app.get(
+    "/stocks/compare/{ticker1}/{ticker2}",
+    response_model=Comparison
+)
+def compare_stocks(
+    ticker1: str,
+    ticker2: str
+):
+    return stock_service.compare_stocks(
+        ticker1,
+        ticker2
+    )
+
