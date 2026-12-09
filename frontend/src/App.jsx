@@ -1,6 +1,10 @@
 import { useState } from "react";
 import axios from "axios";
 
+import Compare from "./Compare";
+import SearchBox from "./SearchBox";
+import { resolveSymbol } from "./search";
+
 import {
   BarChart,
   Bar,
@@ -57,7 +61,9 @@ const formatDate = (iso) => {
 };
 
 function App() {
+  const [view, setView] = useState("search"); // "search" | "compare"
   const [ticker, setTicker] = useState("");
+  const [selected, setSelected] = useState(null); // symbol picked from the dropdown
   const [symbol, setSymbol] = useState(""); // last successfully searched ticker
   const [stock, setStock] = useState(null);
   const [financials, setFinancials] = useState(null);
@@ -83,14 +89,21 @@ function App() {
     }
   };
 
-  const fetchStock = async () => {
-    const sym = ticker.trim().toUpperCase();
-    if (!sym) return;
+  const fetchStock = async (override) => {
+    const raw = ticker.trim();
+    // A symbol passed in (or picked from the dropdown) skips the name lookup
+    const given = typeof override === "string" ? override : selected;
+    if (!raw && !given) return;
 
     setLoading(true);
     setError("");
 
+    let sym = (given ?? raw).toUpperCase();
+
     try {
+      // Turn a company name into a ticker symbol
+      if (!given) sym = await resolveSymbol(API_URL, raw);
+
       // Required data: if either fails, show an error
       const [stockResponse, financialsResponse] = await Promise.all([
         axios.get(`${API_URL}/stocks/${sym}`),
@@ -128,7 +141,9 @@ function App() {
       setSymbol("");
 
       if (err.response?.status === 404) {
-        setError(`No stock found for "${sym}". Check the ticker symbol.`);
+        setError(
+          `No stock found for "${given ? sym : raw || sym}". Try the full company name or its ticker.`
+        );
       } else if (err.response) {
         setError("The server had a problem. Please try again in a moment.");
       } else {
@@ -187,23 +202,55 @@ function App() {
         </p>
       </div>
 
+      {/* Navigation */}
+      <div className="flex justify-center gap-3 mt-10 px-6">
+        {[
+          { id: "search", label: "Stock Search" },
+          { id: "compare", label: "Compare" },
+        ].map((tab) => (
+          <button
+            key={tab.id}
+            onClick={() => setView(tab.id)}
+            className={`px-6 py-3 rounded-xl font-bold border transition-colors ${
+              view === tab.id
+                ? "bg-cyan-500 text-black border-cyan-500"
+                : "bg-white/10 text-slate-300 border-white/20 hover:bg-white/20"
+            }`}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {view === "compare" ? (
+        <Compare apiUrl={API_URL} />
+      ) : (
+      <>
       {/* Search */}
       <div className="max-w-5xl mx-auto mt-16 px-6">
         <div className="bg-white/10 backdrop-blur-xl rounded-3xl border border-white/10 p-8">
           <h2 className="text-2xl font-bold mb-6">Search Stocks</h2>
 
           <div className="flex gap-4">
-            <input
-              type="text"
-              placeholder="AAPL, MSFT, TSLA..."
+            <SearchBox
+              apiUrl={API_URL}
               value={ticker}
-              onChange={(e) => setTicker(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && fetchStock()}
-              className="flex-1 p-4 rounded-xl bg-white/10 border border-white/20 outline-none focus:border-cyan-400"
+              placeholder="Search a company, e.g. Apple, Tesla, Microsoft..."
+              inputClassName="focus:border-cyan-400"
+              onChange={(text) => {
+                setTicker(text);
+                setSelected(null);
+              }}
+              onSelect={(item) => {
+                setTicker(item.name);
+                setSelected(item.symbol);
+                fetchStock(item.symbol);
+              }}
+              onSubmit={() => fetchStock()}
             />
 
             <button
-              onClick={fetchStock}
+              onClick={() => fetchStock()}
               disabled={loading}
               className="px-8 py-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-bold disabled:opacity-60 disabled:cursor-not-allowed"
             >
@@ -461,6 +508,8 @@ function App() {
             </ResponsiveContainer>
           </div>
         </div>
+      )}
+      </>
       )}
     </div>
   );
