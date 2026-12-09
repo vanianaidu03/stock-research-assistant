@@ -9,6 +9,7 @@ from app.models.stock import Stock
 from app.models.financials import Financials
 from app.models.history import PricePoint, PriceHistory
 from app.models.metrics import Metrics
+from app.cache import ttl_cache
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +91,7 @@ def _is_relevant(text, symbol, name_key):
 
 class YahooFinanceProvider:
 
+    @ttl_cache(300)
     def get_stock_info(self, ticker: str):
         symbol = ticker.strip().upper()
 
@@ -107,6 +109,7 @@ class YahooFinanceProvider:
             employee_count=info.get("fullTimeEmployees"),
         )
 
+    @ttl_cache(300)
     def get_financials(self, ticker: str):
         symbol = ticker.strip().upper()
 
@@ -133,6 +136,7 @@ class YahooFinanceProvider:
             net_income=_num(latest.get("Net Income")),
         )
 
+    @ttl_cache(600)
     def get_price_history(self, ticker: str, period: str = "1y"):
         symbol = ticker.strip().upper()
 
@@ -162,6 +166,7 @@ class YahooFinanceProvider:
 
         return PriceHistory(ticker=symbol, period=period, prices=prices)
 
+    @ttl_cache(300)
     def get_metrics(self, ticker: str):
         symbol = ticker.strip().upper()
 
@@ -186,6 +191,7 @@ class YahooFinanceProvider:
             fifty_two_week_low=_num(info.get("fiftyTwoWeekLow")),
         )
 
+    @ttl_cache(3600, skip_empty=True)
     def search_companies(self, query: str, limit: int = 6):
         """Search Yahoo for companies by name or ticker (for autocomplete).
 
@@ -237,6 +243,7 @@ class YahooFinanceProvider:
 
         return [], False
 
+    @ttl_cache(600, skip_empty=True)
     def get_news(self, ticker: str, company_name: str | None = None):
         symbol = ticker.strip().upper()
 
