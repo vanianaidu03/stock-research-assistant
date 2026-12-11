@@ -46,6 +46,7 @@ def _row_value(column, names):
 def _load_info(symbol: str):
     """Fetch Yahoo info and raise ValueError for unknown tickers."""
     info = yf.Ticker(symbol).info or {}
+    logger.warning("INFO FOR %s = %s", symbol, info)
 
     company_name = info.get("longName") or info.get("shortName")
 
