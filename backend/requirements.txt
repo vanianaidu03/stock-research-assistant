@@ -4,3 +4,4 @@ yfinance
 pandas
 python-dotenv
 pytest
+httpx
