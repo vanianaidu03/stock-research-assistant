@@ -3,6 +3,7 @@ import math
 import re
 from datetime import datetime, timezone
 
+import pandas as pd
 import yfinance as yf
 
 from app.models.stock import Stock
@@ -43,22 +44,110 @@ def _row_value(column, names):
     return None
 
 
-def _load_info(symbol: str):
-    """Fetch Yahoo info and raise ValueError for unknown tickers."""
-    info = yf.Ticker(symbol).info or {}
-    logger.warning("INFO FOR %s = %s", symbol, info)
+def _safe(getter):
+    """Run a getter and return a clean float, or None if anything goes wrong."""
+    try:
+        return _num(getter())
+    except Exception:
+        return None
 
-    company_name = info.get("longName") or info.get("shortName")
 
+def _info_from_fallbacks(symbol: str) -> dict:
+    """Build an info-like dict without Yahoo's crumb-protected endpoint.
+
+    Yahoo sometimes rate-limits Ticker.info for cloud servers (HTTP 429 /
+    "Invalid Crumb"), which leaves it empty. Price, search and financial
+    statement endpoints still work, so rebuild what we can from those.
+    Every piece is optional: a failure just leaves that field out.
+    """
+    info = {}
+    ticker = yf.Ticker(symbol)
+
+    # Price, market cap and 52-week range
+    try:
+        fast = ticker.fast_info
+    except Exception as exc:
+        logger.warning("fast_info failed for %s: %s", symbol, exc)
+        fast = None
+
+    if fast is not None:
+        info["currentPrice"] = _safe(lambda: fast.last_price)
+        info["marketCap"] = _safe(lambda: fast.market_cap)
+        info["fiftyTwoWeekHigh"] = _safe(lambda: fast.year_high)
+        info["fiftyTwoWeekLow"] = _safe(lambda: fast.year_low)
+
+    # Company name, sector and industry from the search endpoint
+    try:
+        quotes = yf.Search(symbol, max_results=5, news_count=0).quotes or []
+        match = next(
+            (q for q in quotes if (q.get("symbol") or "").upper() == symbol),
+            None,
+        )
+        if match:
+            info["longName"] = match.get("longname") or match.get("shortname")
+            info["sector"] = match.get("sector") or match.get("sectorDisp")
+            info["industry"] = match.get("industry") or match.get("industryDisp")
+    except Exception as exc:
+        logger.warning("Search lookup failed for %s: %s", symbol, exc)
+
+    # EPS from the latest annual income statement, and P/E from price / EPS
+    try:
+        statement = ticker.financials
+        if statement is not None and not statement.empty:
+            for _, column in statement.items():
+                eps = _row_value(column, ["Diluted EPS", "Basic EPS"])
+                if eps is not None:
+                    info["trailingEps"] = eps
+                    price = info.get("currentPrice")
+                    if price and eps > 0:
+                        info["trailingPE"] = price / eps
+                    break
+    except Exception as exc:
+        logger.warning("EPS lookup failed for %s: %s", symbol, exc)
+
+    # Annual dividend = payments over the last 12 months
+    try:
+        dividends = ticker.dividends
+        if dividends is not None and not dividends.empty:
+            cutoff = dividends.index.max() - pd.Timedelta(days=365)
+            total = _num(dividends[dividends.index >= cutoff].sum())
+            if total:
+                info["dividendRate"] = total
+    except Exception as exc:
+        logger.warning("Dividend lookup failed for %s: %s", symbol, exc)
+
+    return info
+
+
+def _price_from(info: dict):
     # currentPrice is missing for some instruments (ETFs, indices),
     # so fall back to other price fields.
-    current_price = (
+    return (
         info.get("currentPrice")
         or info.get("regularMarketPrice")
         or info.get("previousClose")
     )
 
-    # Unknown tickers come back as an empty or near-empty dict.
+
+def _load_info(symbol: str):
+    """Fetch Yahoo info and raise ValueError for unknown tickers."""
+    try:
+        info = yf.Ticker(symbol).info or {}
+    except Exception as exc:
+        logger.warning("Ticker.info failed for %s: %s", symbol, exc)
+        info = {}
+
+    company_name = info.get("longName") or info.get("shortName")
+    current_price = _price_from(info)
+
+    # Unknown tickers, and rate-limited requests, come back empty or
+    # near-empty. Try the fallback sources before giving up.
+    if company_name is None and current_price is None:
+        logger.warning("Ticker.info empty for %s; using fallback sources", symbol)
+        info = _info_from_fallbacks(symbol)
+        company_name = info.get("longName") or info.get("shortName")
+        current_price = _price_from(info)
+
     if company_name is None and current_price is None:
         raise ValueError(f"No data found for '{symbol}'")
 
@@ -92,7 +181,7 @@ def _is_relevant(text, symbol, name_key):
 
 class YahooFinanceProvider:
 
-    @ttl_cache(300)
+    @ttl_cache(900)
     def get_stock_info(self, ticker: str):
         symbol = ticker.strip().upper()
 
@@ -167,7 +256,7 @@ class YahooFinanceProvider:
 
         return PriceHistory(ticker=symbol, period=period, prices=prices)
 
-    @ttl_cache(300)
+    @ttl_cache(900)
     def get_metrics(self, ticker: str):
         symbol = ticker.strip().upper()
 
